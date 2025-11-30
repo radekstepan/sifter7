@@ -1,36 +1,22 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Task, Project, Person, saveTaskAction, saveProjectAction, savePersonAction } from '@/app/actions';
+import { saveTaskAction, saveProjectAction, savePersonAction } from '@/app/actions';
+import { Task, Project, Person } from '@/app/types';
 import { useClerk, useUser } from '@clerk/nextjs';
 
 // --- Sub-components for Menu Logic ---
 
 // 1. Dev Mode Menu (No Hooks)
 const DevAppleMenu = ({ userId }: { userId: string }) => {
-  const copyId = (e: React.MouseEvent) => {
-      e.stopPropagation();
-      navigator.clipboard.writeText(userId);
-      alert('User ID copied: ' + userId);
-  };
-
   return (
     <div className="menu-item apple-logo" onClick={(e) => (window as any).toggleMenu('menu-apple', e.currentTarget)}>
         
         <div className="dropdown" id="menu-apple">
             <div className="dropdown-item" onClick={() => (window as any).openAboutModal()}>About Sifter 7...</div>
             <div style={{height:'1px', background:'#000', margin:'2px 0'}}></div>
-            <div className="dropdown-item" 
-                 onClick={copyId}
-                 title="Click to copy User ID"
-                 style={{color:'#666', fontStyle:'italic', cursor:'pointer'}}>
-                Dev User
-            </div>
-            <div className="dropdown-item" 
-                 title="Click to copy User ID"
-                 style={{fontSize:'10px', color:'#999', cursor:'pointer', borderBottom:'1px dotted #ccc', paddingBottom:'4px', marginBottom:'2px'}}
-                 onClick={copyId}>
-                 ID: {userId}
+            <div className="dropdown-item" style={{color:'#666', fontStyle:'italic', cursor:'default'}}>
+                {userId} (Dev)
             </div>
             <div className="dropdown-item" onClick={() => window.location.reload()}>Log Out (Reload)</div>
         </div>
@@ -46,31 +32,14 @@ const ClerkAppleMenu = () => {
     // Identifier priority: Email -> Username -> First Name
     const identifier = user?.primaryEmailAddress?.emailAddress || user?.username || user?.firstName || 'User';
 
-    const copyId = (e: React.MouseEvent) => {
-        e.stopPropagation();
-        if(user?.id) {
-            navigator.clipboard.writeText(user.id);
-            alert('User ID copied: ' + user.id);
-        }
-    };
-
     return (
         <div className="menu-item apple-logo" onClick={(e) => (window as any).toggleMenu('menu-apple', e.currentTarget)}>
             
             <div className="dropdown" id="menu-apple">
                 <div className="dropdown-item" onClick={() => (window as any).openAboutModal()}>About Sifter 7...</div>
                 <div style={{height:'1px', background:'#000', margin:'2px 0'}}></div>
-                <div className="dropdown-item" 
-                     onClick={copyId}
-                     title="Click to copy User ID"
-                     style={{color:'#666', fontStyle:'italic', cursor:'pointer'}}>
+                <div className="dropdown-item" style={{color:'#666', fontStyle:'italic', cursor:'default'}}>
                     {identifier}
-                </div>
-                <div className="dropdown-item" 
-                     title="Click to copy User ID"
-                     style={{fontSize:'10px', color:'#999', cursor:'pointer', borderBottom:'1px dotted #ccc', paddingBottom:'4px', marginBottom:'2px'}}
-                     onClick={copyId}>
-                     ID: {user?.id}
                 </div>
                 <div className="dropdown-item" onClick={() => openUserProfile()}>Account Settings...</div>
                 <div className="dropdown-item" onClick={() => signOut()}>Log Out</div>

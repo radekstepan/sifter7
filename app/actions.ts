@@ -1,30 +1,8 @@
 'use server';
 
 import { db } from '@/lib/db';
-// Use our local wrapper instead of direct Clerk import
 import { auth } from '@/lib/auth';
-
-export interface Task {
-  id: number;
-  subject: string;
-  project: string;
-  assignee: string | null;
-  priority: string;
-  status: string;
-  desc: string | null;
-  createdAt: number;
-  closedAt: number | null;
-}
-
-export interface Project {
-  name: string;
-  archived: boolean;
-}
-
-export interface Person {
-  name: string;
-  archived: boolean;
-}
+import { Task, Project, Person } from './types';
 
 export async function fetchInitialData() {
   const { userId } = await auth();
@@ -46,7 +24,7 @@ export async function fetchInitialData() {
   });
 
   // Default projects if empty
-  let projects = projectsRes.rows.map(r => ({ name: r.name as string, archived: Boolean(r.archived) }));
+  let projects: Project[] = projectsRes.rows.map(r => ({ name: r.name as string, archived: Boolean(r.archived) }));
   if (projects.length === 0) {
     projects = [
       { name: 'General', archived: false },
@@ -63,7 +41,7 @@ export async function fetchInitialData() {
   }
 
   // Default people if empty
-  let people = peopleRes.rows.map(r => ({ name: r.name as string, archived: Boolean(r.archived) }));
+  let people: Person[] = peopleRes.rows.map(r => ({ name: r.name as string, archived: Boolean(r.archived) }));
   if (people.length === 0) {
     people = [
       { name: 'Me', archived: false },
