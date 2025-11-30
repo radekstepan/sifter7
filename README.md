@@ -4,7 +4,7 @@ A retro System 7-style task tracker built with Next.js, TypeScript, Turso, and C
 
 ## Prerequisites
 
-*   **Node.js**: v23.10.0 (as specified in `.nvmrc`)
+*   **Node.js**: v23.10.0
 *   **Yarn**: Package manager
 *   **Turso Account**: For the SQLite database
 *   **Clerk Account**: For authentication
@@ -22,43 +22,32 @@ A retro System 7-style task tracker built with Next.js, TypeScript, Turso, and C
     cp .env.example .env.local
     ```
     
-    Open `.env.local` and populate the following variables:
-    *   **Clerk Keys**: Found in your Clerk Dashboard > API Keys.
-    *   **Turso Credentials**:
-        *   Create a database: `turso db create sifter-db`
-        *   Get URL: `turso db show sifter-db --url`
-        *   Get Token: `turso db tokens create sifter-db`
+    Open `.env.local` and populate:
+    *   **Clerk**: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`
+    *   **Turso**: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`
 
-3.  **Initialize the Database**
-    Run the migration script to create the necessary tables (`tasks`, `projects`, `people`, `_migrations`) in your Turso database.
-    
+3.  **Initialize Database**
+    Run migrations to create tables:
     ```bash
     yarn db:migrate
     ```
 
-## Running the Application
+## Running
 
-### Development Mode
-```bash
-yarn dev
-```
-Open [http://localhost:3000](http://localhost:3000) to view the app.
+*   **Dev**: `yarn dev`
+*   **Offline Dev**: Set `SKIP_AUTH=true` in `.env.local`.
 
-### Authentication Bypass (Local Dev Only)
-To work offline or skip the Clerk login flow during development:
+## Troubleshooting Vercel Deployment
 
-1.  Open `.env.local`.
-2.  Set `SKIP_AUTH=true`.
-3.  Set `DEV_USER_ID=your_custom_id`.
-4.  Restart the dev server.
+If you see an error screen or the app stays on the login page:
 
-The app will now load using the specified `DEV_USER_ID` without contacting Clerk.
-
-## Deployment
-
-This project is optimized for Vercel.
-
-1.  Push code to GitHub.
-2.  Import project into Vercel.
-3.  Add the environment variables (`TURSO_*` and `CLERK_*`) in the Vercel Project Settings.
-4.  Deploy.
+1.  **Environment Variables**: Ensure all 4 variables (Clerk keys + Turso keys) are added in Vercel Project Settings.
+2.  **Database Connection**: If you see a "Bomb" error icon, it means the app cannot talk to Turso. Check the `TURSO_DATABASE_URL`.
+3.  **Migrations**: The app expects tables (`tasks`, `projects`, etc.). You must run the migration script. Since you cannot run `yarn db:migrate` easily on Vercel's ephemeral instances without configuring build commands, **run it locally** pointing to your remote Turso DB:
+    
+    ```bash
+    # Locally, with .env.local pointing to remote Turso
+    yarn db:migrate
+    ```
+    
+    This updates the remote database structure used by your Vercel deployment.

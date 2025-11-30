@@ -35,7 +35,7 @@ export default function RootLayout({
             <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#ddd' }}>
               <div style={{ padding: '20px', background: 'white', border: '1px solid black', boxShadow: '2px 2px 0 black' }}>
                 <h1 style={{ fontFamily: 'Chicago, Impact, sans-serif', textAlign: 'center', marginBottom: '20px' }}>Sifter 7</h1>
-                <SignIn routing="hash" />
+                <SignIn />
               </div>
             </div>
           </SignedOut>
