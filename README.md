@@ -2,6 +2,8 @@
 
 A retro System 7-style task tracker built with Next.js, TypeScript, Turso, and Clerk.
 
+![Screenshot](./screenshot.png)
+
 ## Prerequisites
 
 *   **Node.js**: v23.10.0
