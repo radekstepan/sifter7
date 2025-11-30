@@ -37,6 +37,17 @@ A retro System 7-style task tracker built with Next.js, TypeScript, Turso, and C
 *   **Dev**: `yarn dev`
 *   **Offline Dev**: Set `SKIP_AUTH=true` in `.env.local`.
 
+## Syncing Local Dev with Prod Data
+If you want to access your real production data locally without logging in via Clerk (or to debug specifically as that user):
+
+1.  Open the production app in your browser and log in.
+2.  Click the Apple () menu in the top left.
+3.  Click the item labeled **"ID: user_..."**. It will copy your User ID to the clipboard.
+4.  Open `.env.local`.
+5.  Set `SKIP_AUTH=true`.
+6.  Paste the ID into `DEV_USER_ID`.
+7.  Restart your dev server. You are now "impersonating" your production user locally.
+
 ## Troubleshooting Vercel Deployment
 
 If you see an error screen or the app stays on the login page:
