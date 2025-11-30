@@ -2,7 +2,52 @@
 
 import React, { useEffect, useRef } from 'react';
 import { Task, Project, Person, saveTaskAction, saveProjectAction, savePersonAction } from '@/app/actions';
-import { UserButton } from '@clerk/nextjs';
+import { useClerk, useUser } from '@clerk/nextjs';
+
+// --- Sub-components for Menu Logic ---
+
+// 1. Dev Mode Menu (No Hooks)
+const DevAppleMenu = ({ userId }: { userId: string }) => {
+  return (
+    <div className="menu-item apple-logo" onClick={(e) => (window as any).toggleMenu('menu-apple', e.currentTarget)}>
+        
+        <div className="dropdown" id="menu-apple">
+            <div className="dropdown-item" onClick={() => (window as any).openAboutModal()}>About Sifter 7...</div>
+            <div style={{height:'1px', background:'#000', margin:'2px 0'}}></div>
+            <div className="dropdown-item" style={{color:'#666', fontStyle:'italic', cursor:'default'}}>
+                User: {userId}
+            </div>
+            <div className="dropdown-item" onClick={() => window.location.reload()}>Log Out (Reload)</div>
+        </div>
+    </div>
+  );
+};
+
+// 2. Production Mode Menu (Uses Clerk Hooks)
+const ClerkAppleMenu = () => {
+    const { signOut, openUserProfile } = useClerk();
+    const { user } = useUser();
+    
+    // Identifier priority: Email -> Username -> First Name
+    const identifier = user?.primaryEmailAddress?.emailAddress || user?.username || user?.firstName || 'User';
+
+    return (
+        <div className="menu-item apple-logo" onClick={(e) => (window as any).toggleMenu('menu-apple', e.currentTarget)}>
+            
+            <div className="dropdown" id="menu-apple">
+                <div className="dropdown-item" onClick={() => (window as any).openAboutModal()}>About Sifter 7...</div>
+                <div style={{height:'1px', background:'#000', margin:'2px 0'}}></div>
+                <div className="dropdown-item" style={{color:'#666', fontStyle:'italic', cursor:'default'}}>
+                    {identifier}
+                </div>
+                <div className="dropdown-item" onClick={() => openUserProfile()}>Account Settings...</div>
+                <div className="dropdown-item" onClick={() => signOut()}>Log Out</div>
+            </div>
+        </div>
+    );
+};
+
+// --- Main Component ---
 
 interface SifterOSProps {
   initialTasks: Task[];
@@ -54,12 +99,10 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
 
     // --- DOM Render Functions (Ported from Original) ---
 
-    // Helper: Close all menus
     const closeAllMenus = () => {
       document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('open'));
     };
 
-    // 1. Render Project Sidebar
     const renderProjectsSidebar = () => {
       const list = document.getElementById('project-filters');
       if (!list) return;
@@ -71,7 +114,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       list.innerHTML = html;
     };
 
-    // 2. Render Tasks
     const renderTasks = () => {
       const container = document.getElementById('task-list-container');
       const searchInput = document.getElementById('search-input') as HTMLInputElement;
@@ -132,7 +174,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       `).join('');
     };
 
-    // 3. Manager List
     const renderManagerList = () => {
       const listEl = document.getElementById('manager-list');
       if (!listEl) return;
@@ -151,7 +192,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       `).join('');
     };
 
-    // --- Chart Logic ---
     const drawChart = (canvas: HTMLCanvasElement) => {
       if(!canvas) return;
       const ctx = canvas.getContext('2d');
@@ -246,7 +286,7 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       ctx.fillText("Now", width - pad - 20, height - 10);
     };
 
-    // --- Expose Functions to Window (for HTML onclick handlers) ---
+    // --- Window Exports ---
 
     (window as any).toggleMenu = (menuId: string, btn: HTMLElement) => {
       const menu = document.getElementById(menuId);
@@ -273,7 +313,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       const markWindow = document.getElementById('mark-window');
       if (markModal) markModal.innerText = mode === 'modal' ? '✓' : '';
       if (markWindow) markWindow.innerText = mode === 'window' ? '✓' : '';
-      
       if (mode === 'modal') {
         document.querySelectorAll('.task-window').forEach(el => el.remove());
         windowStackOffset = 0;
@@ -366,7 +405,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       }
     };
 
-    // Modal Helpers
     const populateGlobalSelects = (projSel: HTMLSelectElement, assignSel: HTMLSelectElement, selectedProj?: string | null, selectedAssignee?: string | null) => {
        let pOpts = projects.filter(p => !p.archived).map(p => 
         `<option value="${p.name}" ${p.name === selectedProj ? 'selected' : ''}>${p.name}</option>`
@@ -447,7 +485,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
        (window as any).closeModal('task-modal');
     };
 
-    // Manager Logic
     (window as any).openManager = (type: 'projects' | 'people') => {
       activeManagerType = type;
       closeAllMenus();
@@ -497,7 +534,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       if(newName && newName.trim() && newName !== item.name) {
         const oldName = item.name;
         item.name = newName;
-        // Cascade update in tasks memory
         if(isProj) {
            tasks.forEach(t => { if(t.project === oldName) t.project = newName; });
            triggerUpdateProject(newName, item.archived, oldName);
@@ -513,14 +549,12 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       }
     };
 
-    // Dynamic Windows
     (window as any).createTaskWindow = (t: Task | null) => {
       windowStackOffset++;
       const top = 100 + (windowStackOffset * 25);
       const left = 100 + (windowStackOffset * 25);
       const isNew = !t;
       
-      // Select Generators
       let pOpts = projects.filter(p => !p.archived).map(p => 
         `<option value="${p.name}" ${t && t.project === p.name ? 'selected' : ''}>${p.name}</option>`
       ).join('');
@@ -614,7 +648,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
         if (chartCanvas) drawChart(chartCanvas);
     };
 
-    // --- Global Drag Logic ---
     let isDragging = false;
     let startX = 0, startY = 0, initialLeft = 0, initialTop = 0;
     let dragTarget: HTMLElement | null = null;
@@ -646,13 +679,11 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
 
-    // --- Clock ---
     setInterval(() => {
         const el = document.getElementById('clock');
         if(el) el.innerText = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }, 1000);
 
-    // Initial Render
     renderProjectsSidebar();
     renderTasks();
     (document.getElementById('search-input') as HTMLInputElement).addEventListener('keyup', renderTasks);
@@ -662,7 +693,12 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
   return (
     <div onClick={() => (window as any).closeAllMenus()}>
         <div id="menubar" onClick={(e) => e.stopPropagation()}>
-            <div className="menu-item apple-logo"></div>
+            {skipAuth ? (
+                <DevAppleMenu userId={devUserId} />
+            ) : (
+                <ClerkAppleMenu />
+            )}
+            
             <div className="menu-item" style={{fontWeight:'bold'}} onClick={() => (window as any).openAboutModal()}>Sifter</div>
             <div className="menu-item" onClick={(e) => (window as any).toggleMenu('menu-manage', e.currentTarget)}>
                 Manage
@@ -685,13 +721,6 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
                 </div>
             </div>
             <div className="menu-clock" id="clock">12:00 PM</div>
-            <div style={{ marginLeft: '10px' }}>
-                {skipAuth ? (
-                    <div style={{fontWeight:'bold', padding:'0 10px', border:'1px dashed black'}}>{devUserId} (Dev)</div>
-                ) : (
-                    <UserButton />
-                )}
-            </div>
         </div>
 
         <div className="window" id="app-window" onMouseDown={(e) => (window as any).bringToFront(e.currentTarget)}>
