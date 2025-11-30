@@ -7,7 +7,6 @@ import { useClerk, useUser } from '@clerk/nextjs';
 
 // --- Sub-components for Menu Logic ---
 
-// 1. Dev Mode Menu (No Hooks)
 const DevAppleMenu = ({ userId }: { userId: string }) => {
   return (
     <div className="menu-item apple-logo" onClick={(e) => (window as any).toggleMenu('menu-apple', e.currentTarget)}>
@@ -24,12 +23,10 @@ const DevAppleMenu = ({ userId }: { userId: string }) => {
   );
 };
 
-// 2. Production Mode Menu (Uses Clerk Hooks)
 const ClerkAppleMenu = () => {
     const { signOut, openUserProfile } = useClerk();
     const { user } = useUser();
     
-    // Identifier priority: Email -> Username -> First Name
     const identifier = user?.primaryEmailAddress?.emailAddress || user?.username || user?.firstName || 'User';
 
     return (
@@ -58,19 +55,23 @@ interface SifterOSProps {
   devUserId: string;
 }
 
+interface SelectOption {
+    v: string;
+    l: string;
+}
+
 export default function SifterOS({ initialTasks, initialProjects, initialPeople, skipAuth, devUserId }: SifterOSProps) {
   const tasksRef = useRef<Task[]>(initialTasks);
   const projectsRef = useRef<Project[]>(initialProjects);
   const peopleRef = useRef<Person[]>(initialPeople);
   
-  // Ref to track if we've initialized the vanilla JS world
   const initRef = useRef(false);
 
   useEffect(() => {
     if (initRef.current) return;
     initRef.current = true;
 
-    // --- State Variables (Scoped to this effect closure to mimic global scope) ---
+    // --- State Variables ---
     let tasks = tasksRef.current;
     let projects = projectsRef.current;
     let people = peopleRef.current;
@@ -84,24 +85,125 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
     let windowStackOffset = 0;
     let highestZ = 100;
 
-    // --- Interaction Hooks (Overriding LocalStorage with Server Actions) ---
-    
-    const triggerSaveTask = (t: Task) => {
-      saveTaskAction(t).catch(console.error);
+    // --- Interaction Hooks ---
+    const triggerSaveTask = (t: Task) => saveTaskAction(t).catch(console.error);
+    const triggerUpdateProject = (name: string, archived: boolean, oldName?: string) => saveProjectAction(name, archived, oldName).catch(console.error);
+    const triggerUpdatePerson = (name: string, archived: boolean, oldName?: string) => savePersonAction(name, archived, oldName).catch(console.error);
+
+    // --- Custom Select Logic ---
+    const generateSysSelectHTML = (options: SelectOption[], selectedVal: string, extraClass: string, id?: string) => {
+        const selectedObj = options.find(o => o.v === selectedVal) || options[0] || {l:'', v:''};
+        const label = selectedObj.l;
+        // Store options in a hidden data structure to be read when opening
+        const optionsHtml = options.map(o => `<div class="sys-select-data-item" data-val="${o.v}">${o.l}</div>`).join('');
+        
+        return `
+            <div class="sys-select ${extraClass}" ${id ? `id="${id}"` : ''} data-value="${selectedVal}">
+                <div class="sys-select-trigger" onclick="window.sysSelect.open(this, event)">
+                    <span class="sys-select-label">${label}</span>
+                    <span class="sys-select-arrow">▼</span>
+                </div>
+                <div class="sys-select-data" style="display:none">${optionsHtml}</div>
+            </div>
+        `;
     };
 
-    const triggerUpdateProject = (name: string, archived: boolean, oldName?: string) => {
-      saveProjectAction(name, archived, oldName).catch(console.error);
+    const updateSysSelectDOM = (wrapperId: string, options: SelectOption[], selectedVal: string) => {
+        const wrapper = document.getElementById(wrapperId);
+        if (!wrapper) return;
+        const selectedObj = options.find(o => o.v === selectedVal) || options[0] || {l:'', v:''};
+        wrapper.dataset.value = selectedObj.v;
+        
+        const triggerLabel = wrapper.querySelector('.sys-select-label');
+        if (triggerLabel) triggerLabel.textContent = selectedObj.l;
+        
+        const dataContainer = wrapper.querySelector('.sys-select-data');
+        if (dataContainer) {
+            dataContainer.innerHTML = options.map(o => `<div class="sys-select-data-item" data-val="${o.v}">${o.l}</div>`).join('');
+        }
     };
 
-    const triggerUpdatePerson = (name: string, archived: boolean, oldName?: string) => {
-      savePersonAction(name, archived, oldName).catch(console.error);
+    (window as any).sysSelect = {
+        open: (trigger: HTMLElement, e: any) => {
+            // Stop propagation to prevent immediate closing via document listener
+            if (e && e.stopPropagation) e.stopPropagation();
+            if (e && e.nativeEvent && e.nativeEvent.stopImmediatePropagation) e.nativeEvent.stopImmediatePropagation();
+
+            (window as any).closeAllMenus(); // Close top bar menus
+            
+            const wrapper = trigger.closest('.sys-select') as HTMLElement;
+            const dataDiv = wrapper.querySelector('.sys-select-data');
+            if(!wrapper || !dataDiv) return;
+
+            const currentVal = wrapper.dataset.value;
+            const overlay = document.getElementById('sys-select-overlay');
+            if(!overlay) return;
+
+            // Build menu
+            const items = Array.from(dataDiv.children) as HTMLElement[];
+            overlay.innerHTML = items.map(item => {
+                const val = item.dataset.val || '';
+                const txt = item.textContent || '';
+                const isSelected = val === currentVal;
+                // We use a temporary attribute to trace back to source wrapper
+                return `<div class="sys-select-option ${isSelected ? 'selected' : ''}" 
+                        onclick="window.sysSelect.pick('${val}', this)">${txt}</div>`;
+            }).join('');
+
+            // Store reference to active wrapper
+            (overlay as any)._activeWrapper = wrapper;
+
+            // Position menu
+            const rect = trigger.getBoundingClientRect();
+            overlay.style.display = 'flex';
+            overlay.style.top = (rect.bottom + window.scrollY) + 'px';
+            overlay.style.left = (rect.left + window.scrollX) + 'px';
+            overlay.style.minWidth = rect.width + 'px';
+            // Set z-index higher than modals (20000)
+            overlay.style.zIndex = '30000';
+        },
+        pick: (val: string, optionEl: HTMLElement) => {
+            const overlay = document.getElementById('sys-select-overlay');
+            const wrapper = (overlay as any)._activeWrapper as HTMLElement;
+            if(wrapper) {
+                wrapper.dataset.value = val;
+                const label = wrapper.querySelector('.sys-select-label');
+                if(label) label.textContent = optionEl.textContent;
+            }
+            if(overlay) overlay.style.display = 'none';
+        }
     };
 
-    // --- DOM Render Functions (Ported from Original) ---
+    (window as any).getSysSelectValue = (wrapperIdOrEl: string | HTMLElement) => {
+        const el = typeof wrapperIdOrEl === 'string' 
+            ? document.getElementById(wrapperIdOrEl) 
+            : wrapperIdOrEl;
+        return el ? el.dataset.value : '';
+    };
+
+    // Global Click Listener for Closing Menus
+    document.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement;
+        const overlay = document.getElementById('sys-select-overlay');
+        
+        // CRITICAL FIX: If we clicked the trigger itself, do NOT close the overlay immediately.
+        // The trigger's own handler will open it.
+        if (target.closest('.sys-select-trigger')) return;
+
+        // Otherwise, if we clicked outside the overlay, close it.
+        if(overlay && overlay.style.display !== 'none') {
+            if(!target.closest('#sys-select-overlay')) {
+                overlay.style.display = 'none';
+            }
+        }
+    });
+
+    // --- DOM Render Functions ---
 
     const closeAllMenus = () => {
       document.querySelectorAll('.menu-item').forEach(el => el.classList.remove('open'));
+      const ov = document.getElementById('sys-select-overlay');
+      if(ov) ov.style.display = 'none';
     };
 
     const renderProjectsSidebar = () => {
@@ -406,47 +508,46 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       }
     };
 
-    const populateGlobalSelects = (projSel: HTMLSelectElement, assignSel: HTMLSelectElement, selectedProj?: string | null, selectedAssignee?: string | null) => {
-       let pOpts = projects.filter(p => !p.archived).map(p => 
-        `<option value="${p.name}" ${p.name === selectedProj ? 'selected' : ''}>${p.name}</option>`
-       ).join('');
+    const populateSysSelects = (selectedProj?: string | null, selectedAssignee?: string | null, selectedPriority?: string, selectedStatus?: string) => {
+       // Projects
+       let pOpts = projects.filter(p => !p.archived).map(p => ({v: p.name, l: p.name}));
        if (selectedProj && !projects.find(p => !p.archived && p.name === selectedProj)) {
-         pOpts += `<option value="${selectedProj}" selected>${selectedProj} (Archived)</option>`;
+         pOpts.push({v: selectedProj, l: `${selectedProj} (Archived)`});
        }
-       projSel.innerHTML = pOpts;
+       updateSysSelectDOM('task-project-wrapper', pOpts, selectedProj || pOpts[0]?.v || '');
 
-       let aOpts = `<option value="">(Unassigned)</option>` + people.filter(p => !p.archived).map(p => 
-        `<option value="${p.name}" ${p.name === selectedAssignee ? 'selected' : ''}>${p.name}</option>`
-       ).join('');
+       // Assignee
+       let aOpts = [{v:'', l:'(Unassigned)'}].concat(
+           people.filter(p => !p.archived).map(p => ({v: p.name, l: p.name}))
+       );
        if (selectedAssignee && !people.find(p => !p.archived && p.name === selectedAssignee)) {
-         aOpts += `<option value="${selectedAssignee}" selected>${selectedAssignee} (Archived)</option>`;
+         aOpts.push({v: selectedAssignee, l: `${selectedAssignee} (Archived)`});
        }
-       assignSel.innerHTML = aOpts;
+       updateSysSelectDOM('task-assignee-wrapper', aOpts, selectedAssignee || '');
+
+       // Static
+       const priOpts = [{v:'High',l:'High'}, {v:'Normal',l:'Normal'}, {v:'Low',l:'Low'}];
+       updateSysSelectDOM('task-priority-wrapper', priOpts, selectedPriority || 'Normal');
+
+       const statusOpts = [{v:'Open',l:'Open'}, {v:'Resolved',l:'Resolved'}, {v:'Closed',l:'Closed'}];
+       updateSysSelectDOM('task-status-wrapper', statusOpts, selectedStatus || 'Open');
     };
 
     (window as any).openNewTaskModal = () => {
-       const projSelect = document.getElementById('task-project-select') as HTMLSelectElement;
-       const assignSelect = document.getElementById('task-assignee-select') as HTMLSelectElement;
-       populateGlobalSelects(projSelect, assignSelect, currentProjectFilter !== 'all' ? currentProjectFilter : null);
+       populateSysSelects(currentProjectFilter !== 'all' ? currentProjectFilter : null, null, 'Normal', 'Open');
 
        (document.getElementById('edit-task-id') as HTMLInputElement).value = '';
        (document.getElementById('task-subject') as HTMLInputElement).value = '';
-       (document.getElementById('task-priority') as HTMLSelectElement).value = 'Normal';
-       (document.getElementById('task-status') as HTMLSelectElement).value = 'Open';
        (document.getElementById('task-desc') as HTMLTextAreaElement).value = '';
        document.getElementById('modal-title')!.innerText = 'New Issue';
        document.getElementById('task-modal')!.classList.add('open');
     };
 
     (window as any).openEditTaskModal = (t: Task) => {
-       const projSelect = document.getElementById('task-project-select') as HTMLSelectElement;
-       const assignSelect = document.getElementById('task-assignee-select') as HTMLSelectElement;
-       populateGlobalSelects(projSelect, assignSelect, t.project, t.assignee);
+       populateSysSelects(t.project, t.assignee, t.priority, t.status);
 
        (document.getElementById('edit-task-id') as HTMLInputElement).value = t.id.toString();
        (document.getElementById('task-subject') as HTMLInputElement).value = t.subject;
-       (document.getElementById('task-priority') as HTMLSelectElement).value = t.priority;
-       (document.getElementById('task-status') as HTMLSelectElement).value = t.status;
        (document.getElementById('task-desc') as HTMLTextAreaElement).value = t.desc || '';
        document.getElementById('modal-title')!.innerText = 'Edit Issue #' + t.id;
        document.getElementById('task-modal')!.classList.add('open');
@@ -461,7 +562,7 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
        const now = Date.now();
        const exist = tasks.find(t => t.id === id);
        
-       const status = (document.getElementById('task-status') as HTMLSelectElement).value;
+       const status = (window as any).getSysSelectValue('task-status-wrapper');
        let closedAt = exist ? exist.closedAt : null;
        if ((status === 'Resolved' || status === 'Closed') && !closedAt) closedAt = now;
        if (status === 'Open') closedAt = null;
@@ -469,9 +570,9 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
        const newTask: Task = {
          id,
          subject: sub,
-         project: (document.getElementById('task-project-select') as HTMLSelectElement).value,
-         assignee: (document.getElementById('task-assignee-select') as HTMLSelectElement).value,
-         priority: (document.getElementById('task-priority') as HTMLSelectElement).value,
+         project: (window as any).getSysSelectValue('task-project-wrapper'),
+         assignee: (window as any).getSysSelectValue('task-assignee-wrapper'),
+         priority: (window as any).getSysSelectValue('task-priority-wrapper'),
          status: status,
          desc: (document.getElementById('task-desc') as HTMLTextAreaElement).value,
          createdAt: exist ? exist.createdAt : now,
@@ -556,19 +657,28 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
       const left = 100 + (windowStackOffset * 25);
       const isNew = !t;
       
-      let pOpts = projects.filter(p => !p.archived).map(p => 
-        `<option value="${p.name}" ${t && t.project === p.name ? 'selected' : ''}>${p.name}</option>`
-      ).join('');
+      // Projects
+      let pOpts = projects.filter(p => !p.archived).map(p => ({v: p.name, l: p.name}));
       if (t && !projects.find(p => p.name === t.project && !p.archived)) {
-         pOpts += `<option value="${t.project}" selected>${t.project} (Archived)</option>`;
+         pOpts.push({v: t.project, l: `${t.project} (Archived)`});
       }
+      const projHtml = generateSysSelectHTML(pOpts, t ? t.project : (pOpts[0]?.v || ''), 'task-project');
 
-      let aOpts = `<option value="">(Unassigned)</option>` + people.filter(p => !p.archived).map(p => 
-        `<option value="${p.name}" ${t && t.assignee === p.name ? 'selected' : ''}>${p.name}</option>`
-      ).join('');
+      // Assignee
+      let aOpts = [{v:'', l:'(Unassigned)'}].concat(
+        people.filter(p => !p.archived).map(p => ({v: p.name, l: p.name}))
+      );
       if (t && t.assignee && !people.find(p => p.name === t.assignee && !p.archived)) {
-         aOpts += `<option value="${t.assignee}" selected>${t.assignee} (Archived)</option>`;
+         aOpts.push({v: t.assignee, l: `${t.assignee} (Archived)`});
       }
+      const assignHtml = generateSysSelectHTML(aOpts, t ? (t.assignee || '') : '', 'task-assignee');
+
+      // Static
+      const priOpts = [{v:'High',l:'High'}, {v:'Normal',l:'Normal'}, {v:'Low',l:'Low'}];
+      const priHtml = generateSysSelectHTML(priOpts, t ? t.priority : 'Normal', 'task-priority');
+
+      const statusOpts = [{v:'Open',l:'Open'}, {v:'Resolved',l:'Resolved'}, {v:'Closed',l:'Closed'}];
+      const statHtml = generateSysSelectHTML(statusOpts, t ? t.status : 'Open', 'task-status');
 
       const winDiv = document.createElement('div');
       winDiv.className = 'window task-window';
@@ -586,23 +696,11 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
          <div class="window-inner">
              <input type="hidden" class="task-id" value="${t ? t.id : ''}">
              <div class="form-group"><label>Subject</label><input type="text" class="task-subject" value="${t ? t.subject : ''}"></div>
-             <div class="form-group"><label>Project</label><select class="task-project">${pOpts}</select></div>
-             <div class="form-group"><label>Assigned</label><select class="task-assignee">${aOpts}</select></div>
+             <div class="form-group"><label>Project</label>${projHtml}</div>
+             <div class="form-group"><label>Assigned</label>${assignHtml}</div>
              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                 <div class="form-group"><label>Priority</label>
-                    <select class="task-priority">
-                        <option value="High" ${t && t.priority==='High'?'selected':''}>High</option>
-                        <option value="Normal" ${(!t || t.priority==='Normal')?'selected':''}>Normal</option>
-                        <option value="Low" ${t && t.priority==='Low'?'selected':''}>Low</option>
-                    </select>
-                 </div>
-                 <div class="form-group"><label>Status</label>
-                    <select class="task-status">
-                        <option value="Open" ${(!t || t.status==='Open')?'selected':''}>Open</option>
-                        <option value="Resolved" ${t && t.status==='Resolved'?'selected':''}>Resolved</option>
-                        <option value="Closed" ${t && t.status==='Closed'?'selected':''}>Closed</option>
-                    </select>
-                 </div>
+                 <div class="form-group"><label>Priority</label>${priHtml}</div>
+                 <div class="form-group"><label>Status</label>${statHtml}</div>
              </div>
              <div class="form-group"><label>Desc</label><textarea class="task-desc" rows="5">${t ? (t.desc || '') : ''}</textarea></div>
              <div style="display:flex; justify-content:flex-end; margin-top:10px;">
@@ -621,18 +719,25 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
 
         const id = idVal ? parseInt(idVal) : Date.now();
         const exist = tasks.find(t => t.id === id);
-        const status = (win.querySelector('.task-status') as HTMLSelectElement).value;
+        
+        const statusWrapper = win.querySelector('.sys-select.task-status') as HTMLElement;
+        const status = statusWrapper ? statusWrapper.dataset.value || 'Open' : 'Open';
+
         const now = Date.now();
         let closedAt = exist ? exist.closedAt : null;
         if ((status === 'Resolved' || status === 'Closed') && !closedAt) closedAt = now;
         if (status === 'Open') closedAt = null;
 
+        const projWrapper = win.querySelector('.sys-select.task-project') as HTMLElement;
+        const assignWrapper = win.querySelector('.sys-select.task-assignee') as HTMLElement;
+        const priWrapper = win.querySelector('.sys-select.task-priority') as HTMLElement;
+
         const newTask: Task = {
             id, 
             subject: sub,
-            project: (win.querySelector('.task-project') as HTMLSelectElement).value,
-            assignee: (win.querySelector('.task-assignee') as HTMLSelectElement).value,
-            priority: (win.querySelector('.task-priority') as HTMLSelectElement).value,
+            project: projWrapper ? projWrapper.dataset.value || '' : '',
+            assignee: assignWrapper ? assignWrapper.dataset.value || null : null,
+            priority: priWrapper ? priWrapper.dataset.value || 'Normal' : 'Normal',
             status,
             desc: (win.querySelector('.task-desc') as HTMLTextAreaElement).value,
             createdAt: exist ? exist.createdAt : now,
@@ -693,6 +798,8 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
 
   return (
     <div onClick={() => (window as any).closeAllMenus()}>
+        <div id="sys-select-overlay"></div>
+
         <div id="menubar" onClick={(e) => e.stopPropagation()}>
             {skipAuth ? (
                 <DevAppleMenu userId={devUserId} />
@@ -809,30 +916,47 @@ export default function SifterOS({ initialTasks, initialProjects, initialPeople,
 
                     <div className="form-group">
                         <label>Project</label>
-                        <select id="task-project-select"></select>
+                        <div id="task-project-wrapper" className="sys-select" data-value="">
+                             {/* Populated by JS */}
+                             <div className="sys-select-trigger" onClick={(e) => (window as any).sysSelect.open(e.currentTarget, e)}>
+                                <span className="sys-select-label"></span>
+                                <span className="sys-select-arrow">▼</span>
+                             </div>
+                             <div className="sys-select-data" style={{display:'none'}}></div>
+                        </div>
                     </div>
 
                     <div className="form-group">
                         <label>Assigned To</label>
-                        <select id="task-assignee-select"></select>
+                        <div id="task-assignee-wrapper" className="sys-select" data-value="">
+                             <div className="sys-select-trigger" onClick={(e) => (window as any).sysSelect.open(e.currentTarget, e)}>
+                                <span className="sys-select-label"></span>
+                                <span className="sys-select-arrow">▼</span>
+                             </div>
+                             <div className="sys-select-data" style={{display:'none'}}></div>
+                        </div>
                     </div>
 
                     <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px'}}>
                         <div className="form-group">
                             <label>Priority</label>
-                            <select id="task-priority">
-                                <option value="High">High</option>
-                                <option value="Normal">Normal</option>
-                                <option value="Low">Low</option>
-                            </select>
+                            <div id="task-priority-wrapper" className="sys-select" data-value="Normal">
+                                 <div className="sys-select-trigger" onClick={(e) => (window as any).sysSelect.open(e.currentTarget, e)}>
+                                    <span className="sys-select-label">Normal</span>
+                                    <span className="sys-select-arrow">▼</span>
+                                 </div>
+                                 <div className="sys-select-data" style={{display:'none'}}></div>
+                            </div>
                         </div>
                         <div className="form-group">
                             <label>Status</label>
-                            <select id="task-status">
-                                <option value="Open">Open</option>
-                                <option value="Resolved">Resolved</option>
-                                <option value="Closed">Closed</option>
-                            </select>
+                            <div id="task-status-wrapper" className="sys-select" data-value="Open">
+                                 <div className="sys-select-trigger" onClick={(e) => (window as any).sysSelect.open(e.currentTarget, e)}>
+                                    <span className="sys-select-label">Open</span>
+                                    <span className="sys-select-arrow">▼</span>
+                                 </div>
+                                 <div className="sys-select-data" style={{display:'none'}}></div>
+                            </div>
                         </div>
                     </div>
 

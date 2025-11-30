@@ -74,7 +74,7 @@ body {
   font-weight: bold;
 }
 
-/* --- Dropdown Menus --- */
+/* --- Dropdown Menus (Top Bar) --- */
 .dropdown {
   position: absolute;
   top: 22px;
@@ -105,6 +105,75 @@ body {
 }
 .checkmark {
   margin-left: 10px;
+  font-weight: bold;
+}
+
+/* --- System 7 Custom Selects --- */
+.sys-select {
+  display: block;
+  width: 100%;
+  font-family: var(--font-main);
+  font-size: 12px;
+  position: relative;
+}
+
+.sys-select-trigger {
+  border: 1px solid var(--sys-black);
+  background: var(--sys-white);
+  padding: 3px 6px;
+  box-shadow: 2px 2px 0 var(--sys-black);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  user-select: none;
+  height: 24px;
+}
+.sys-select-trigger:active {
+  background: var(--sys-black);
+  color: var(--sys-white);
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+.sys-select-trigger:active .sys-select-arrow {
+  filter: invert(1);
+}
+
+.sys-select-arrow {
+  font-size: 9px;
+  margin-left: 8px;
+}
+
+/* Global Select Overlay (Popup Menu) */
+#sys-select-overlay {
+  position: absolute;
+  background: var(--sys-white);
+  border: 1px solid var(--sys-black);
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.5);
+  display: none;
+  flex-direction: column;
+  z-index: 99999;
+  font-family: var(--font-main);
+  font-size: 12px;
+  min-width: 100px;
+  padding: 2px 0;
+  max-height: 250px;
+  overflow-y: auto;
+}
+.sys-select-option {
+  padding: 3px 15px 3px 22px;
+  cursor: default;
+  position: relative;
+  white-space: nowrap;
+}
+.sys-select-option:hover {
+  background: var(--sys-black);
+  color: var(--sys-white);
+}
+.sys-select-option.selected::before {
+  content: '✓';
+  position: absolute;
+  left: 6px;
   font-weight: bold;
 }
 
@@ -373,7 +442,7 @@ body {
 
 .form-group { display: flex; flex-direction: column; gap: 4px; }
 .form-group label { font-weight: bold; }
-input, select, textarea {
+input, textarea {
   border: 1px solid #000;
   padding: 4px;
   font-family: var(--font-main);
